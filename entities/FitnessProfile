@@ -1,0 +1,83 @@
+{
+  "name": "FitnessProfile",
+  "type": "object",
+  "properties": {
+    "birth_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Data de Nascimento"
+    },
+    "height_cm": {
+      "type": "number",
+      "title": "Altura (cm)"
+    },
+    "weight_kg": {
+      "type": "number",
+      "title": "Peso (kg)"
+    },
+    "weekly_frequency": {
+      "type": "number",
+      "title": "Frequ\u00eancia Semanal",
+      "minimum": 1,
+      "maximum": 7
+    },
+    "weekly_intensity": {
+      "type": "string",
+      "enum": [
+        "light",
+        "moderate",
+        "heavy"
+      ],
+      "title": "Intensidade Semanal"
+    },
+    "profile_visibility": {
+      "type": "string",
+      "enum": [
+        "public",
+        "private"
+      ],
+      "default": "public",
+      "title": "Visibilidade do Perfil"
+    },
+    "lgpd_consent": {
+      "type": "boolean",
+      "default": false,
+      "title": "Consentimento LGPD"
+    },
+    "instagram_handle": {
+      "type": "string",
+      "title": "Instagram @"
+    },
+    "city": {
+      "type": "string",
+      "title": "Cidade"
+    },
+    "state": {
+      "type": "string",
+      "title": "Estado"
+    },
+    "avatar_style": {
+      "type": "string",
+      "title": "Estilo do Avatar"
+    },
+    "xp_total": {
+      "type": "number",
+      "default": 0,
+      "title": "XP Total"
+    },
+    "trophies": {
+      "type": "number",
+      "default": 0,
+      "title": "Trof\u00e9us"
+    }
+  },
+  "required": [
+    "birth_date",
+    "height_cm",
+    "weight_kg",
+    "weekly_frequency",
+    "weekly_intensity",
+    "lgpd_consent",
+    "city"
+  ]
+}
