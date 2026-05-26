@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import RunMap from "../components/RunMap";
 import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
 
 const AUDIO_THEMES = [
   { id: "zombie", label: "🧟 Apocalipse Zumbi", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" },
@@ -39,6 +40,7 @@ function formatTime(s) {
 
 export default function RunScreen() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [phase, setPhase] = useState("setup");
   const [runType, setRunType] = useState("free");
   const [goalValue, setGoalValue] = useState("");
@@ -51,17 +53,20 @@ export default function RunScreen() {
   const [maxSpeed, setMaxSpeed] = useState(0);
   const [currentSpeed, setCurrentSpeed] = useState(0);
   const [profile, setProfile] = useState(null);
+  
   const intervalRef = useRef(null);
   const watchRef = useRef(null);
   const lastPosRef = useRef(null);
   const lastTimeRef = useRef(null);
   const startTimeRef = useRef(null);
   const audioRef = useRef(null);
+  const distanceRef = useRef(0);
 
   useEffect(() => {
     base44.auth.me().then(async (u) => {
-      const ps = await base44.entities.FitnessProfile.filter({ created_by: u.email });
-      if (ps.length) setProfile(ps[0]);
+      if (!u) return;
+      const ps = await base44.entities.FitnessProfile.filter({ user_id: u.id });
+      if (ps.length) setProfile(ps);
     });
     return () => {
       stopAudio();
@@ -101,9 +106,12 @@ export default function RunScreen() {
   }, [profile]);
 
   function startRun() {
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    if (watchRef.current) navigator.geolocation.clearWatch(watchRef.current);
     setPhase("running");
     setElapsed(0);
     setDistance(0);
+    distanceRef.current = 0;
     setCoords([]);
     setMaxSpeed(0);
     setCurrentSpeed(0);
@@ -128,10 +136,14 @@ export default function RunScreen() {
 
           if (lastPosRef.current && lastTimeRef.current) {
             const d = haversine(lastPosRef.current.lat, lastPosRef.current.lng, lat, lng);
-            setDistance((prev) => prev + d);
+            
+            distanceRef.current += d;
+            setDistance(distanceRef.current);
+            
             const dtSec = (now - lastTimeRef.current) / 1000;
             const speedMs = d / Math.max(dtSec, 1);
             const speedKmh = speedMs * 3.6;
+            
             setCurrentSpeed(speedKmh);
             setMaxSpeed((prev) => Math.max(prev, speedKmh));
           }
@@ -167,29 +179,44 @@ export default function RunScreen() {
     setPhase("finished");
 
     const avgSpeedKmh = elapsed > 0 ? (distance / 1000) / (elapsed / 3600) : 0;
+    
+    // Tratamento de segurança forte para não quebrar o banco de dados
     const workout = {
+      user_id: user?.id,
       date: new Date().toISOString(),
-      distance_meters: Math.round(distance),
-      duration_seconds: elapsed,
-      avg_speed: parseFloat(avgSpeedKmh.toFixed(2)),
-      max_speed: parseFloat(maxSpeed.toFixed(2)),
-      calories: parseFloat(calcCalories(elapsed, distance)),
-      route_coords: coords,
-      audio_theme: audioTheme !== "none" ? audioTheme : undefined,
-      run_type: runType,
-      goal_value: goalValue ? parseFloat(goalValue) : undefined,
+      distance_meters: Math.round(distance) || 0,
+      duration_seconds: elapsed || 0,
+      avg_speed: parseFloat(avgSpeedKmh.toFixed(2)) || 0,
+      max_speed: parseFloat(maxSpeed.toFixed(2)) || 0,
+      calories: parseFloat(calcCalories(elapsed, distance)) || 0,
+      route_coords: coords || [],
+      run_type: runType || "free",
+      // Valores opcionais enviados como 'null' no lugar de 'undefined'
+      audio_theme: audioTheme !== "none" ? audioTheme : null,
+      goal_value: (goalValue && !isNaN(parseFloat(goalValue))) ? parseFloat(goalValue) : null,
     };
 
-    await base44.entities.Workout.create(workout);
-    if (profile) {
-      const xpGained = Math.round(distance / 100) + Math.round(elapsed / 60) * 2;
-      await base44.entities.FitnessProfile.update(profile.id, { xp_total: (profile.xp_total || 0) + xpGained });
+    try {
+      await base44.entities.Workout.create(workout);
+      
+      // Só atualiza o XP se tivermos um perfil válido
+      if (profile) {
+        const xpGained = Math.round(distance / 100) + Math.round(elapsed / 60) * 2;
+        await base44.entities.FitnessProfile.update(profile.id, { 
+          xp_total: (profile.xp_total || 0) + xpGained 
+        });
+      }
+    } catch (error) {
+      console.error("Erro ao salvar corrida", error);
+    } finally {
+      // Independentemente de dar erro de rede ou não, o usuário vai pro histórico
+      navigate("/history");
     }
-    navigate("/history");
   }
 
   function getGoalProgress() {
-    if (!goalValue) return 0;
+    if (!goalValue || parseFloat(goalValue) <= 0) return 0; 
+    
     if (runType === "distance_goal") return (distance / 1000 / parseFloat(goalValue)) * 100;
     if (runType === "time_goal") return (elapsed / 60 / parseFloat(goalValue)) * 100;
     return 0;
@@ -258,7 +285,6 @@ export default function RunScreen() {
 
   return (
     <div className="px-4 pt-4 pb-4 max-w-lg mx-auto space-y-4">
-      {/* Audio control bar */}
       {audioTheme !== "none" && (
         <div className="flex items-center justify-between bg-card rounded-xl px-4 py-2 border border-border">
           <div className="flex items-center gap-2 text-xs text-primary">
@@ -271,16 +297,13 @@ export default function RunScreen() {
         </div>
       )}
 
-      {/* Timer */}
       <div className="text-center">
         <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Tempo</p>
         <p className="text-5xl font-barlow font-bold tabular-nums neon-glow text-primary">{formatTime(elapsed)}</p>
       </div>
 
-      {/* Map */}
       <RunMap coords={coords} currentPos={currentPos} />
 
-      {/* Main metrics */}
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-card rounded-xl p-3 text-center border border-border">
           <p className="text-[10px] text-muted-foreground mb-0.5">Distância</p>
@@ -299,7 +322,6 @@ export default function RunScreen() {
         </div>
       </div>
 
-      {/* Advanced metrics */}
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-card rounded-xl p-3 text-center border border-border">
           <p className="text-[10px] text-muted-foreground mb-0.5">Pace Médio</p>
@@ -318,7 +340,6 @@ export default function RunScreen() {
         </div>
       </div>
 
-      {/* Goal progress */}
       {runType !== "free" && goalValue && (
         <div>
           <div className="flex justify-between text-xs text-muted-foreground mb-1">
@@ -331,7 +352,6 @@ export default function RunScreen() {
         </div>
       )}
 
-      {/* Controls */}
       <div className="flex items-center justify-center gap-4 pt-2">
         {phase === "running" ? (
           <>

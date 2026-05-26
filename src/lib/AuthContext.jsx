@@ -1,14 +1,13 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client"; // Importe o client que atualizamos
+import { base44 } from "@/api/base44Client";
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoadingAuth, setIsLoadingAuth] = useState(true); // Começa true para checar a sessão
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
-  // Verifica se o usuário já está logado ao abrir o app
   useEffect(() => {
     const checkSession = async () => {
       try {
@@ -16,6 +15,9 @@ export const AuthProvider = ({ children }) => {
         if (profile) {
           setUser(profile);
           setIsAuthenticated(true);
+        } else {
+          setUser(null);
+          setIsAuthenticated(false);
         }
       } catch (error) {
         console.error("Erro ao checar sessão:", error);
@@ -29,23 +31,25 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (email, password) => {
     setIsLoadingAuth(true);
-    const profile = await base44.auth.login(email, password);
+    const result = await base44.auth.login(email, password);
     
-    if (profile) {
-      setUser(profile);
+    if (result.success) {
+      setUser(result.profile);
       setIsAuthenticated(true);
       setIsLoadingAuth(false);
       return { success: true };
     }
     
     setIsLoadingAuth(false);
-    return { success: false, error: "E-mail ou senha incorretos." };
+    return { success: false, error: result.error || "Erro de autenticação." };
   };
 
   const logout = async () => {
+    setIsLoadingAuth(true);
     await base44.auth.logout();
     setUser(null);
     setIsAuthenticated(false);
+    setIsLoadingAuth(false);
   };
 
   const register = async (name, email, password) => {
@@ -53,12 +57,15 @@ export const AuthProvider = ({ children }) => {
     const result = await base44.auth.register(name, email, password);
     
     if (result.success) {
-      // Opcional: já fazer o login automático do usuário aqui
-      await login(email, password); 
-    } else {
-      setIsLoadingAuth(false);
+      // Faz o auto-login após criar a conta
+      const loginResult = await base44.auth.login(email, password);
+      if (loginResult.success) {
+        setUser(loginResult.profile);
+        setIsAuthenticated(true);
+      }
     }
     
+    setIsLoadingAuth(false);
     return result;
   };
 
@@ -70,7 +77,7 @@ export const AuthProvider = ({ children }) => {
         isLoadingAuth,
         login,
         logout,
-        register // <--- Não esqueça de exportar aqui!
+        register
       }}
     >
       {children}

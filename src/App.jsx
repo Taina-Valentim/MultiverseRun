@@ -1,4 +1,4 @@
-import { Toaster } from "@/components/ui/toaster"
+import { Toaster } from "sonner";
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
@@ -12,25 +12,33 @@ import WorkoutDetail from './pages/WorkoutDetail';
 import Rankings from './pages/Rankings';
 import Profile from './pages/Profile';
 import ShareWorkout from './pages/ShareWorkout';
-import Login from './pages/Login'; // <-- Importe a nova tela de Login
+import Login from './pages/Login';
 import Register from './pages/Register';
 
-// Simplificando o ProtectedRoute diretamente aqui ou no seu arquivo
+// Spinner de carregamento global elegante
+const GlobalLoader = () => (
+  <div className="fixed inset-0 flex items-center justify-center bg-background z-50">
+    <div className="w-10 h-10 border-4 border-slate-200 border-t-primary rounded-full animate-spin"></div>
+  </div>
+);
+
+// Protege rotas fechadas (só entra se estiver logado)
 const ProtectedWrapper = ({ children }) => {
   const { isAuthenticated, isLoadingAuth } = useAuth();
+  
+  if (isLoadingAuth) return <GlobalLoader />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  
+  return children;
+};
 
-  if (isLoadingAuth) {
-    return (
-      <div className="fixed inset-0 flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
+// Protege rotas de login (só entra se NÃO estiver logado)
+const PublicWrapper = ({ children }) => {
+  const { isAuthenticated, isLoadingAuth } = useAuth();
+  
+  if (isLoadingAuth) return <GlobalLoader />;
+  if (isAuthenticated) return <Navigate to="/" replace />;
+  
   return children;
 };
 
@@ -40,11 +48,11 @@ function App() {
       <QueryClientProvider client={queryClientInstance}>
         <Router>
           <Routes>
-            {/* Rota pública */}
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            {/* Rotas Públicas */}
+            <Route path="/login" element={<PublicWrapper><Login /></PublicWrapper>} />
+            <Route path="/register" element={<PublicWrapper><Register /></PublicWrapper>} />
 
-            {/* Rotas Privadas (Envolvidas pelo ProtectedWrapper) */}
+            {/* Rotas Privadas */}
             <Route element={<ProtectedWrapper><Layout /></ProtectedWrapper>}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/run" element={<RunScreen />} />
@@ -59,7 +67,7 @@ function App() {
             <Route path="*" element={<PageNotFound />} />
           </Routes>
         </Router>
-        <Toaster />
+        <Toaster richColors position="top-center" closeButton duration={2500} />
       </QueryClientProvider>
     </AuthProvider>
   )

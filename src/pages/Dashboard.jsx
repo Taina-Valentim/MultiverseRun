@@ -16,10 +16,14 @@ export default function Dashboard() {
 
   async function loadData() {
     const u = await base44.auth.me();
+    if (!u) return;
     setUser(u);
-    const profiles = await base44.entities.FitnessProfile.filter({ created_by: u.email });
-    if (profiles.length > 0) setProfile(profiles[0]);
-    const workouts = await base44.entities.Workout.filter({ created_by: u.email }, "-date", 50);
+    // Correção: Puxar perfil pelo ID real
+    const profiles = await base44.entities.FitnessProfile.filter({ user_id: u.id });
+    if (profiles.length > 0) setProfile(profiles);
+    
+    // Correção: Puxar histórico de corridas pelo ID real
+    const workouts = await base44.entities.Workout.filter({ user_id: u.id }, "-date", 50);
     setRecentWorkouts(workouts.slice(0, 5));
     const totalDist = workouts.reduce((s, w) => s + (w.distance_meters || 0), 0);
     const totalTime = workouts.reduce((s, w) => s + (w.duration_seconds || 0), 0);
